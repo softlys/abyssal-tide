@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All rights reserved"
+[[mods]]
+modId="abyssal_tide"
+version="1.0.0"
+displayName="Abyssal Tide"
+authors="softlys"
+description="A deep-water ambush encounter with a bubble tell, oxygen drain and a collectible breathing charm."
+[[dependencies.abyssal_tide]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.20,48)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.abyssal_tide]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="BOTH"
