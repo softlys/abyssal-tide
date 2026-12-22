@@ -30,12 +30,24 @@ import net.minecraftforge.registries.*;
 @PrefixGameTestTemplate(false)
 public final class AbyssalTide {
     public static final String ID = "abyssal_tide";
+    private static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS =
+        DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ID);
+    private static final RegistryObject<net.minecraft.sounds.SoundEvent> SIGNAL =
+        SOUNDS.register("signal", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ID, "signal")));
+
+    private static void signal(Entity source) {
+        source.level().playSound(null, source.blockPosition(), SIGNAL.get(),
+            net.minecraft.sounds.SoundSource.PLAYERS, .65f, 1f);
+    }
+
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     static final RegistryObject<Item> TIDE_CALLER = ITEMS.register("tide_caller", () -> new Item(new Item.Properties()));
     static final RegistryObject<Item> ABYSSAL_PEARL = ITEMS.register("abyssal_pearl", () -> new Item(new Item.Properties().stacksTo(1)));
 
     public AbyssalTide(FMLJavaModLoadingContext context) {
         ITEMS.register(context.getModEventBus());
+        SOUNDS.register(context.getModEventBus());
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -54,6 +66,7 @@ public final class AbyssalTide {
     static boolean wake(Guardian boss){
         if(boss.getPersistentData().getInt(PHASE)!=1)return false;
         boss.setNoAi(false);
+        signal(boss);
         boss.getPersistentData().putInt(PHASE,2);
         return true;
     }
@@ -66,6 +79,7 @@ public final class AbyssalTide {
         if(!(e.getEntity() instanceof ServerPlayer p))return;
         BlockPos pos=e.getPos().relative(e.getFace());
         ServerLevel world=p.serverLevel();
+        if(!p.mayBuild() || !world.mayInteract(p,pos) || world.getDifficulty()==Difficulty.PEACEFUL)return;
         if(pos.getY()>=30 || !world.getBlockState(pos).is(Blocks.WATER) || !p.isUnderWater()){
             p.displayClientMessage(Component.literal("Dive below Y=30 and aim at a submerged surface."),true);
             return;
@@ -85,6 +99,10 @@ public final class AbyssalTide {
         if(e.getEntity() instanceof Guardian boss && e.getSource().getEntity() instanceof Player)wake(boss);
     }
 
+    static boolean brace(boolean sneaking,boolean grounded,boolean inSight){
+        return !inSight || (sneaking && grounded);
+    }
+
     @SubscribeEvent
     public void tide(LivingEvent.LivingTickEvent e){
         if(!(e.getEntity() instanceof Guardian boss) || !(boss.level() instanceof ServerLevel w)
@@ -94,9 +112,10 @@ public final class AbyssalTide {
         if(boss.getPersistentData().getInt(PHASE)==1){
             w.sendParticles(ParticleTypes.BUBBLE,boss.getX(),boss.getY()+.8,boss.getZ(),9,.25,.2,.25,.03);
             if(w.getGameTime()<boss.getPersistentData().getLong(ID+"_armed") ||
-               nearby.stream().noneMatch(p->p.distanceToSqr(boss)<=25)) return;
+               nearby.stream().noneMatch(p->p.distanceToSqr(boss)<=25 && boss.hasLineOfSight(p))) return;
             wake(boss);
             for(Player p:nearby){
+                if(brace(p.isShiftKeyDown(),p.onGround(),boss.hasLineOfSight(p)))continue;
                 var v=p.position().subtract(boss.position()).normalize();
                 p.push(v.x*1.3,.25,v.z*1.3);
                 p.hurtMarked=true;
@@ -104,6 +123,11 @@ public final class AbyssalTide {
             return;
         }
         for(Player p:nearby){
+            if(brace(p.isShiftKeyDown(),p.onGround(),boss.hasLineOfSight(p))){
+                if(p.isShiftKeyDown() && p.onGround() && boss.tickCount%40==0)
+                    p.displayClientMessage(Component.literal("Anchored | Current blocked"),true);
+                continue;
+            }
             if(!p.hasEffect(MobEffects.WATER_BREATHING) && !p.hasEffect(MobEffects.CONDUIT_POWER))
                 p.setAirSupply(Math.max(-19,p.getAirSupply()-10));
             var v=boss.position().subtract(p.position()).normalize();
@@ -113,7 +137,7 @@ public final class AbyssalTide {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void reward(LivingDeathEvent e){
         if(e.getEntity() instanceof Guardian g && !g.level().isClientSide && g.getPersistentData().contains(PHASE))
             g.spawnAtLocation(ABYSSAL_PEARL.get());
@@ -144,6 +168,13 @@ public final class AbyssalTide {
         var p=test.makeMockPlayer();
         MinecraftForge.EVENT_BUS.post(new LivingHurtEvent(g,p.damageSources().playerAttack(p),1));
         test.assertTrue(!g.isNoAi(),"Direct attack did not awaken guardian");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anchorAndCover(GameTestHelper test) {
+        test.assertTrue(brace(true,true,true) && brace(false,false,false),"Seabed or cover ignored");
+        test.assertTrue(!brace(true,false,true) && !brace(false,true,true),"Anchored while swimming or exposed");
         test.succeed();
     }
 }

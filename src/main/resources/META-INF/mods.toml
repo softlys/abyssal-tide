@@ -3,8 +3,9 @@ loaderVersion="[47,)"
 license="All rights reserved"
 [[mods]]
 modId="abyssal_tide"
-version="1.0.0"
+version="1.1.0"
 displayName="Abyssal Tide"
+logoFile="badge.png"
 authors="softlys"
 description="A deep-water ambush encounter with a bubble tell, oxygen drain and a collectible breathing charm."
 [[dependencies.abyssal_tide]]
